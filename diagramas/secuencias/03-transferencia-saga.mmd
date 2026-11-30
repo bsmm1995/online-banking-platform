@@ -1,0 +1,35 @@
+sequenceDiagram
+    autonumber
+    participant BFF as BFF
+    participant TRF as Servicio de Transferencias
+    participant AF as Motor Antifraude
+    participant ACL as Adaptador Core
+    participant CORE as Core Bancario
+    participant BUS as Bus de eventos y colas
+    participant BCE as Conector de Pagos BCE
+    participant RPI as BCE Red de Pagos Instantáneos
+    BFF->>TRF: POST /transfers con Idempotency-Key [mTLS]
+    TRF->>TRF: Si la clave ya existe, devuelve la misma respuesta
+    TRF->>AF: Evalúa el riesgo
+    AF-->>TRF: Riesgo bajo
+    TRF->>TRF: Guarda la saga y el evento juntos (outbox)
+    TRF->>ACL: Débito
+    ACL->>CORE: Débito [Direct Connect, mTLS]
+    CORE-->>ACL: OK
+    TRF->>BUS: Orden de pago (cola FIFO)
+    BUS->>BCE: Entrega la orden
+    BCE->>RPI: pacs.008 [ISO 20022, mTLS]
+    alt Aceptada
+        RPI-->>BCE: pacs.002 aceptado
+        BCE->>BUS: Pago confirmado
+        BUS->>TRF: Saga completada
+    else Rechazada
+        RPI-->>BCE: pacs.002 rechazado
+        BCE->>BUS: Pago rechazado
+        BUS->>TRF: Compensación
+        TRF->>ACL: Reverso del débito
+    else Sin respuesta (timeout)
+        BCE->>RPI: Consulta el estado de la orden (pacs.028)
+        Note over TRF,RPI: No se reversa a ciegas: el pago pudo haberse liquidado. Queda "en verificación" hasta tener respuesta o hasta la conciliación del día
+    end
+    Note over CORE,RPI: El CDC del core detecta el movimiento y se notifica por push y correo

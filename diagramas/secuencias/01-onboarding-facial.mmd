@@ -1,0 +1,30 @@
+sequenceDiagram
+    autonumber
+    actor P as Prospecto
+    participant APP as App Móvil
+    participant BFF as BFF Móvil
+    participant ONB as Servicio de Onboarding
+    participant KYC as Proveedor de biometría
+    participant RC as Registro Civil
+    participant LAFT as Listas de lavado de activos
+    participant ACL as Adaptador Core
+    participant IDP as Servidor de Identidad
+    P->>APP: Acepta términos y consentimientos
+    APP->>BFF: Inicia el onboarding [HTTPS + atestación de la app]
+    BFF->>ONB: Crea la solicitud [mTLS]
+    P->>APP: Foto de la cédula y selfie
+    APP->>KYC: Envía las capturas cifradas
+    KYC-->>ONB: Resultado de la prueba de vida
+    ONB->>RC: Valida la cédula y obtiene la foto oficial
+    ONB->>KYC: Compara la selfie con la foto oficial
+    ONB->>LAFT: Revisa UAFE, OFAC, ONU y PEP
+    alt Identidad verificada y sin alertas
+        ONB->>ACL: Crea el cliente y la cuenta en el core
+        ONB->>IDP: Crea el usuario con nivel de verificación facial
+        ONB-->>APP: Onboarding aprobado
+        APP->>IDP: Registra la passkey (huella o Face ID)
+        IDP-->>APP: Tokens de la primera sesión
+    else Dudas o alerta
+        ONB-->>APP: Revisión manual por un analista
+    end
+    ONB->>ONB: Evento de auditoría y evidencia cifrada en S3

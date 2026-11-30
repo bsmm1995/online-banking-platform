@@ -1,0 +1,27 @@
+sequenceDiagram
+    autonumber
+    actor C as Cliente
+    participant APP as App Móvil
+    participant GW as API Gateway Público
+    participant IDP as Servidor de Identidad
+    participant BFF as BFF Móvil
+    participant TRF as Servicio de Transferencias
+    C->>APP: Abre la app
+    APP->>GW: Inicia login [HTTPS + pinning + atestación]
+    GW->>IDP: Reenvía si la app es la original
+    IDP-->>APP: Pide la passkey
+    C->>APP: Confirma con huella o Face ID
+    Note over C,APP: La biometría la valida el teléfono y no sale del dispositivo
+    APP->>IDP: Firma de la passkey
+    IDP-->>APP: Código de autorización
+    APP->>IDP: Canjea el código con PKCE
+    IDP-->>APP: Token ligado a la llave del teléfono (DPoP)
+    C->>APP: Transfiere 1.500 USD a otro banco
+    APP->>BFF: POST /transfers
+    BFF-->>APP: Requiere confirmación reforzada (step-up)
+    APP->>C: Muestra monto y beneficiario
+    C->>APP: Confirma con la passkey
+    APP->>IDP: Firma con el detalle de la operación
+    IDP-->>APP: Token válido solo para esta operación
+    APP->>BFF: POST /transfers con Idempotency-Key y el nuevo token
+    BFF->>TRF: Inicia la transferencia [mTLS]
